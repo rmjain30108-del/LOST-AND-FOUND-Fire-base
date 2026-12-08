@@ -1,0 +1,16 @@
+{
+  "name": "campusfound-functions",
+  "private": true,
+  "description": "Secure server-side characteristic matching for CampusFound",
+  "main": "index.js",
+  "engines": {
+    "node": "22"
+  },
+  "scripts": {
+    "test": "node ../tests/matching.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "^13.4.0",
+    "firebase-functions": "^7.0.0"
+  }
+}
