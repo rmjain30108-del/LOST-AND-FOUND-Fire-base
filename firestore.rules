@@ -1,0 +1,154 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function reportExists(reportId) {
+      return exists(/databases/$(database)/documents/reports/$(reportId));
+    }
+
+    function isFilled(values, key) {
+      let value = values.get(key, '');
+      return value is string && value.matches('.*\\S.*');
+    }
+
+    function filledCharacteristicCount(values) {
+      return (isFilled(values, 'colour') ? 1 : 0)
+        + (isFilled(values, 'brand') ? 1 : 0)
+        + (isFilled(values, 'model') ? 1 : 0)
+        + (isFilled(values, 'material') ? 1 : 0)
+        + (isFilled(values, 'size') ? 1 : 0)
+        + (isFilled(values, 'distinctive') ? 1 : 0)
+        + (isFilled(values, 'accessories') ? 1 : 0);
+    }
+
+    function reportData(reportId) {
+      return get(/databases/$(database)/documents/reports/$(reportId)).data;
+    }
+
+    function validStudentProfile() {
+      return request.resource.data.keys().hasOnly([
+          'fullName', 'division', 'rollNumber', 'studentId', 'email', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.keys().hasAll([
+          'fullName', 'division', 'rollNumber', 'studentId', 'email', 'createdAt', 'updatedAt'
+        ])
+        && request.resource.data.fullName is string
+        && request.resource.data.fullName.size() > 0
+        && request.resource.data.fullName.size() <= 80
+        && request.resource.data.division is string
+        && request.resource.data.division.size() > 0
+        && request.resource.data.division.size() <= 20
+        && request.resource.data.rollNumber is string
+        && request.resource.data.rollNumber.size() > 0
+        && request.resource.data.rollNumber.size() <= 20
+        && request.resource.data.studentId is string
+        && request.resource.data.studentId.size() > 0
+        && request.resource.data.studentId.size() <= 40
+        && request.resource.data.email is string
+        && request.resource.data.createdAt is string
+        && request.resource.data.updatedAt is string;
+    }
+
+    match /users/{userId} {
+      // Student profile data, including student ID, is private to that account.
+      allow get: if signedIn() && request.auth.uid == userId;
+      allow create, update: if signedIn() && request.auth.uid == userId && validStudentProfile();
+      allow list, delete: if false;
+    }
+
+    match /reports/{reportId} {
+      // Listings are visible to signed-in campus users; private characteristics are stored elsewhere.
+      allow get, list: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.type in ['lost', 'found']
+        && request.resource.data.title is string
+        && request.resource.data.title.size() > 0
+        && request.resource.data.title.size() <= 70
+        && request.resource.data.category in ['Electronics', 'Accessories', 'Books & stationery', 'ID & cards', 'Other']
+        && request.resource.data.description is string
+        && request.resource.data.description.size() <= 500
+        && request.resource.data.location is string
+        && request.resource.data.location.size() > 0
+        && request.resource.data.location.size() <= 90
+        && request.resource.data.date is string
+        && request.resource.data.reporter is string
+        && request.resource.data.reporter.size() > 0
+        && request.resource.data.reporter.size() <= 80
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt is string
+        && request.resource.data.characteristicCount is int
+        && request.resource.data.characteristicCount >= 5
+        && request.resource.data.characteristicCount <= 7
+        && request.resource.data.keys().hasOnly([
+          'title', 'type', 'category', 'description', 'location', 'date',
+          'characteristicCount', 'reporter', 'initials', 'ownerId', 'status', 'createdAt'
+        ])
+        && existsAfter(/databases/$(database)/documents/reportDetails/$(reportId))
+        && getAfter(/databases/$(database)/documents/reportDetails/$(reportId)).data.ownerId == request.auth.uid
+        && getAfter(/databases/$(database)/documents/reportDetails/$(reportId)).data.characteristicCount == request.resource.data.characteristicCount;
+      allow update: if signedIn()
+        && resource.data.ownerId == request.auth.uid
+        && request.resource.data.ownerId == resource.data.ownerId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'returnedAt'])
+        && request.resource.data.status in ['open', 'returned'];
+      allow delete: if signedIn() && resource.data.ownerId == request.auth.uid;
+    }
+
+    match /reportDetails/{reportId} {
+      // Only the author can read the original 5–7 characteristics.
+      allow get: if signedIn() && resource.data.ownerId == request.auth.uid;
+      allow list: if false;
+      allow create: if signedIn()
+        && request.resource.data.ownerId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['ownerId', 'characteristics', 'characteristicCount', 'createdAt'])
+        && request.resource.data.characteristics is map
+        && request.resource.data.characteristics.keys().hasAll([
+          'colour', 'brand', 'model', 'material', 'size', 'distinctive', 'accessories'
+        ])
+        && request.resource.data.characteristics.keys().hasOnly([
+          'colour', 'brand', 'model', 'material', 'size', 'distinctive', 'accessories'
+        ])
+        && request.resource.data.characteristicCount >= 5
+        && request.resource.data.characteristicCount <= 7
+        && request.resource.data.characteristicCount == filledCharacteristicCount(request.resource.data.characteristics)
+        && existsAfter(/databases/$(database)/documents/reports/$(reportId))
+        && getAfter(/databases/$(database)/documents/reports/$(reportId)).data.ownerId == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /notifications/{notificationId} {
+      // Notifications are private to the lost-item owner. Only the Cloud Function creates them.
+      allow get, list: if signedIn() && resource.data.targetOwnerId == request.auth.uid;
+      allow create: if false;
+      allow update: if signedIn()
+        && resource.data.targetOwnerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read'])
+        && request.resource.data.read is bool;
+      allow delete: if false;
+    }
+
+    match /claims/{claimId} {
+      allow create: if signedIn()
+        && request.resource.data.claimantId == request.auth.uid
+        && request.resource.data.claimantId != request.resource.data.reportOwnerId
+        && reportExists(request.resource.data.reportId)
+        && reportData(request.resource.data.reportId).ownerId == request.resource.data.reportOwnerId
+        && request.resource.data.keys().hasOnly([
+          'reportId', 'reportOwnerId', 'claimantId', 'claimantName',
+          'proof', 'status', 'createdAt'
+        ]);
+      allow get, list: if signedIn()
+        && (resource.data.claimantId == request.auth.uid
+            || resource.data.reportOwnerId == request.auth.uid);
+      allow update: if signedIn()
+        && resource.data.reportOwnerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status'])
+        && request.resource.data.status in ['approved', 'rejected'];
+      allow delete: if false;
+    }
+  }
+}

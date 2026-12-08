@@ -1,0 +1,18 @@
+CAMPUSFOUND — NO LOGIN / NO FIREBASE VERSION
+
+1. Extract the ZIP completely.
+2. Open index.html to run the site, or use start-local.bat / start-local.sh.
+3. For GitHub Pages, upload all extracted contents to the repository root.
+4. See GITHUB-PAGES-DEPLOYMENT.md for publishing steps.
+
+Important: data is stored only in the visitor's browser. It does not sync to other devices. Do not enter sensitive information.
+
+
+NEW FEATURE — CHARACTERISTIC MATCHING
+
+1. Create a Lost report and fill at least 5 of the 7 characteristics.
+2. Create a Found report in the same category and use the same values for at least 4 characteristics.
+3. A notification badge appears. Open the bell icon to see the found item, finder name, location and matching count.
+4. For desktop alerts, open Notifications and choose Enable desktop alerts. Allow the browser permission.
+
+Matching is exact after normalising capitalisation, spaces and punctuation. A match is only a suggestion; verify ownership before handover. This is still browser-local demo data, not cross-device delivery.
